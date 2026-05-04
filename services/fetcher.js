@@ -16,6 +16,8 @@
 
 'use strict';
 
+const fs = require('fs');
+const path = require('path');
 const cache = require('../utils/cache');
 
 const MAX_BYTES     = 1024 * 1024;   // 1 MB hard limit
@@ -39,6 +41,33 @@ async function fetchMarkdown(url) {
   const cached = cache.get(cacheKey);
   if (cached !== undefined) {
     return { content: cached, fromCache: true };
+  }
+
+  // ── Handle file:// URLs for local testing ─────────────────────────────────
+  if (url.protocol === 'file:') {
+    try {
+      // Convert file URL to local path
+      const filePath = path.resolve(url.pathname.replace(/^\//, ''));
+      
+      // Check if file exists and is readable
+      await fs.promises.access(filePath, fs.constants.R_OK);
+      
+      // Read file content
+      const content = await fs.promises.readFile(filePath, 'utf8');
+      
+      // Cache the content
+      cache.set(cacheKey, content);
+      
+      return { content, fromCache: false };
+    } catch (err) {
+      if (err.code === 'ENOENT') {
+        throw { code: 404, message: 'Local file not found.' };
+      }
+      if (err.code === 'EACCES') {
+        throw { code: 403, message: 'Access to local file is forbidden.' };
+      }
+      throw { code: 500, message: `Local file read failed: ${err.message}` };
+    }
   }
 
   // ── Setup AbortController for the hard timeout ────────────────────────────

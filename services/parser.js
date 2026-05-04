@@ -5,17 +5,17 @@
  * extension stack modelled on what GitHub + GitLab render natively.
  *
  * EXTENSION STACK
- * ┌──────────────────────────┬────────────────────────────────────────────────┐
- * │ Extension                │ Syntax                                         │
- * ├──────────────────────────┼────────────────────────────────────────────────┤
- * │ Task lists               │ - [x] done  / - [ ] todo                       │
+ * ┌──────────────────────────┬─────────────────────────────────────────────────┐
+ * │ Extension                │ Syntax                                          │
+ * ├──────────────────────────┼─────────────────────────────────────────────────┤
+ * │ Task lists               │ - [x] done  / - [ ] todo                        │
  * │ Heading anchors          │ auto-id + self-link                             │
  * │ Syntax highlighting      │ ```lang … ``` (highlight.js server-side)        │
  * │ Mermaid diagrams         │ ```mermaid … ``` → mermaid.ink SVG image        │
  * │ KaTeX inline math        │ $e = mc^2$                                      │
- * │ KaTeX display math       │ $$\int_0^\infty e^{-x}\,dx = 1$$              │
+ * │ KaTeX display math       │ $$\int_0^\infty e^{-x}\,dx = 1$$                │
  * │ Footnotes                │ [^1] / [^1]: text                               │
- * │ Subscript / Superscript  │ H~2~O  /  E=mc^2^                              │
+ * │ Subscript / Superscript  │ H~2~O  /  E=mc^2^                               │
  * │ Emoji                    │ :rocket: :tada: (GitHub shortcodes)             │
  * │ Custom containers        │ ::: warning … :::                               │
  * │ Definition lists         │ Term \n: Definition                             │
@@ -23,7 +23,7 @@
  * │ Tables                   │ GFM-style pipe tables                           │
  * │ Linkify                  │ bare https:// → <a>                             │
  * │ Typographer              │ smart quotes, dashes, ellipsis                  │
- * └──────────────────────────┴────────────────────────────────────────────────┘
+ * └──────────────────────────┴─────────────────────────────────────────────────┘
  *
  * MERMAID APPROACH
  *   Server-side Mermaid rendering requires a headless browser (Puppeteer),
@@ -185,7 +185,7 @@ const CONTAINER_TYPES = ['tip', 'warning', 'danger', 'info', 'note', 'details'];
 
 // ─── markdown-it instance ─────────────────────────────────────────────────────
 const md = new MarkdownIt({
-  html:       false,    // raw HTML in source is escaped (XSS guard)
+  html:       true,     // allow raw HTML in source (sanitized later for security)
   xhtmlOut:   true,
   breaks:     false,    // \n in para → <br> only when true (GitHub = false)
   linkify:    true,

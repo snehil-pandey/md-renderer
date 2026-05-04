@@ -85,6 +85,7 @@ function fromQuery(query) {
   return {
     config: {
       mdUrl,
+      md: null, // Direct markdown content (used by /test endpoint)
       title:       title   ? String(title).slice(0, 200)   : null,
       favicon:     favicon ? String(favicon).slice(0, 2048) : null,
       theme:       resolveThemeName(theme),
@@ -145,6 +146,7 @@ function fromJson(rawJson, query) {
     return {
       config: {
         mdUrl,
+        md: null, // Direct markdown content (used by /test endpoint)
         title,
         favicon,
         theme:       null,     // no built-in theme selected
@@ -156,6 +158,7 @@ function fromJson(rawJson, query) {
   return {
     config: {
       mdUrl,
+      md: null, // Direct markdown content (used by /test endpoint)
       title,
       favicon,
       theme:       resolveThemeName(themeField),

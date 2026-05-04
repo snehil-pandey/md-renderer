@@ -42,13 +42,16 @@ const DEFAULT_README = path.join(__dirname, '..', 'README.md');
  * @returns {Promise<{ html: string, status: number, headers: object }>}
  */
 async function run(config) {
-  const { mdUrl, theme: themeName, customTheme, title, favicon } = config;
+  const { mdUrl, md: directMd, theme: themeName, customTheme, title, favicon } = config;
 
   // ── 1. Fetch markdown source ───────────────────────────────────────────────
   let markdownSource;
   const responseHeaders = {};
 
-  if (!mdUrl) {
+  if (directMd) {
+    // Direct markdown content provided (e.g., from /test endpoint)
+    markdownSource = directMd;
+  } else if (!mdUrl) {
     // No URL → serve the local README
     try {
       markdownSource = fs.readFileSync(DEFAULT_README, 'utf8');

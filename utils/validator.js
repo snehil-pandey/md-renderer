@@ -95,11 +95,24 @@ function validateMarkdownUrl(urlString, opts = {}) {
   try { url = new URL(trimmed); }
   catch { return { valid: false, code: 400, message: 'Malformed URL — could not be parsed.' }; }
 
-  if (url.protocol !== 'https:') {
-    return { valid: false, code: 400, message: `Only HTTPS URLs are accepted. Got: "${url.protocol}"` };
+  // Allow file:// URLs for local testing, but only HTTPS for remote URLs
+  if (url.protocol !== 'https:' && url.protocol !== 'file:') {
+    return { valid: false, code: 400, message: `Only HTTPS or file:// URLs are accepted. Got: "${url.protocol}"` };
   }
   if (url.username || url.password) {
     return { valid: false, code: 400, message: 'URLs with embedded credentials are not allowed.' };
+  }
+
+  // Handle file:// URLs for local testing
+  if (url.protocol === 'file:') {
+    // For file URLs, just check if it has a valid markdown extension
+    if (!hasValidExtension(url.pathname)) {
+      return {
+        valid: false, code: 400,
+        message: `File URL must point to a Markdown file (.md .markdown .mkd .mdown .mdx). Got: "${url.pathname.split('/').pop()}"`,
+      };
+    }
+    return { valid: true, url };
   }
 
   const host = url.hostname.toLowerCase();

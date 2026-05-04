@@ -107,7 +107,9 @@ const server = app.listen(PORT, () => {
   console.log(`\n  md-renderer running`);
   console.log(`  → http://localhost:${PORT}/`);
   console.log(`  → http://localhost:${PORT}/?md=<github_raw_url>&theme=<theme>`);
-  console.log(`  → http://localhost:${PORT}/health\n`);
+  console.log(`  → http://localhost:${PORT}/health`);
+  console.log(`  → http://localhost:${PORT}/test`);
+  console.log(`  → http://localhost:${PORT}/cache-stats\n`);
 });
 
 // ─────────────────────────────────────────────────────────────────────────────
