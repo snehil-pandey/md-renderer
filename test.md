@@ -345,5 +345,104 @@ This comprehensive test document validates the following md-renderer capabilitie
 10. **Structural Elements**: Section, article, header, footer, main, nav, aside with styling
 11. **List Varieties**: Ordered, unordered, and definition lists with custom styling
 12. **Code Highlighting**: Syntax highlighting for multiple languages
+13. **Mermaid Diagrams**: Flowcharts, sequence diagrams, class diagrams, and more
+
+---
+
+## 📊 Mermaid Diagram Examples
+
+### Flowchart Example
+
+```mermaid
+graph TD
+    A[Start] --> B{Is it working?}
+    B -->|Yes| C[Great!]
+    B -->|No| D[Debug]
+    D --> E[Fix Issues]
+    E --> B
+    C --> F[Deploy]
+```
+
+### Sequence Diagram Example
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant API
+    participant Database
+
+    User->>API: Request data
+    API->>Database: Query data
+    Database-->>API: Return results
+    API-->>User: Send response
+```
+
+### Class Diagram Example
+
+```mermaid
+classDiagram
+    class ThemeEngine {
+        +getTheme(name)
+        +listThemes()
+        +getThemeMeta()
+    }
+    class Theme {
+        +label
+        +description
+        +css
+        +doodle
+    }
+    ThemeEngine --> Theme : manages
+```
+
+### State Diagram Example
+
+```mermaid
+stateDiagram-v2
+    [*] --> Loading
+    Loading --> Ready
+    Ready --> Processing
+    Processing --> Ready
+    Processing --> Error
+    Error --> Loading
+    Ready --> [*]
+```
+
+### Gantt Chart Example
+
+```mermaid
+gantt
+    title Project Timeline
+    dateFormat  YYYY-MM-DD
+    section Planning
+    Design           :done,    des1, 2024-01-01,2024-01-15
+    Requirements     :active,  req1, 2024-01-10, 30d
+    section Development
+    Backend          :         back, 2024-02-01, 60d
+    Frontend         :         front, 2024-02-15, 45d
+    section Testing
+    Unit Tests       :         unit, 2024-03-15, 20d
+    Integration      :         int, 2024-04-01, 15d
+```
+
+---
+
+## Summary of Tested Features
+
+This comprehensive test document validates the following md-renderer capabilities:
+
+1. **Inline Style Conversion**: All `style` attributes are converted to `data-user-style` for client-side injection
+2. **HTML Attribute Preservation**: All allowed HTML attributes (align, scope, colspan, rowspan, etc.) are maintained
+3. **Security Sanitization**: Script tags, event handlers, and dangerous protocols are removed
+4. **Client-Side Rendering**: Heavy elements can be rendered client-side with proper style injection
+5. **Table Structure**: Complete table support with thead, tbody, tfoot, caption, colgroup, and col elements
+6. **Form Elements**: Input and label elements for task lists with proper attribute support
+7. **Media Elements**: Images, figures, and picture elements with all attributes
+8. **Interactive Elements**: Details/summary for collapsible content
+9. **Text Formatting**: All inline text elements with styling support
+10. **Structural Elements**: Section, article, header, footer, main, nav, aside with styling
+11. **List Varieties**: Ordered, unordered, and definition lists with custom styling
+12. **Code Highlighting**: Syntax highlighting for multiple languages
+13. **Mermaid Diagrams**: Flowcharts, sequence diagrams, class diagrams, state diagrams, and Gantt charts
 
 All elements maintain proper alignment, spacing, and styling while ensuring security through sanitization.
