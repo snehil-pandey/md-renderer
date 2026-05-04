@@ -6,6 +6,27 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [3.1.1] — 2026-05-04
+
+### Changed
+
+**Reverted JSON theme loading system**
+
+- Removed JSON file-based theme loading from themeEngine.js due to user feedback about theme appearance quality
+- Restored original hardcoded theme system with 6 built-in themes (scientific-doc, artistic-story, documentation, ancient-script, story, poem)
+- Removed fs/path module dependencies and loadThemesFromFiles function
+- Maintained backward compatibility and all existing theme functionality
+
+### Added
+
+**Enhanced Mermaid diagram support in test.md**
+
+- Added comprehensive Mermaid diagram examples to test.md including flowchart, sequence diagram, class diagram, state diagram, and Gantt chart
+- Updated test.md feature list to include Mermaid diagram support validation
+- All Mermaid diagrams are rendered server-side via mermaid.ink SVG conversion
+
+---
+
 ## [3.1.0] — 2026-05-04
 
 ### Added
