@@ -19,11 +19,26 @@ Simple HTML tags (`p`, `div`, `h1-h6`, `strong`, `em`, `u`, `s`, `del`, `ins`, `
 - KaTeX spans retain server-side style processing for math rendering compatibility
 - CSP updated to allow inline scripts for style injection: `script-src 'unsafe-inline'`
 
+**Theme system separation for user contributions**
+
+- All 6 built-in themes (scientific-doc, artistic-story, documentation, ancient-script, story, poem) now available as individual JSON files in `/themes` directory
+- Each theme file contains: label, description, renderOn mode, decorative doodle SVG, and complete CSS styling
+- Enables easy theme creation, sharing, and community contributions via pull requests
+- Maintains backward compatibility with existing themeEngine.js integration
+
+**Enhanced test endpoint**
+
+- New `/test` URL endpoint serves comprehensive test.md document demonstrating all supported HTML elements and attributes
+- Test document includes inline styles, tables, links, images, forms, collapsible content, and sanitization examples
+- Automatically falls back to built-in test content if test.md is missing
+
 ### Changed
 
 - Server-rendered pages now include a small inline script for style injection
 - Container div class changed from `class="container"` to `class="container rendered-content"`
 - Test expectations updated to reflect new client-side style behavior
+- Pipeline.js now supports direct markdown content via `md` field in config
+- ConfigParser.js updated to handle direct markdown content for local testing
 
 ---
 
