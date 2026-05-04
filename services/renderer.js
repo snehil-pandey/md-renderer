@@ -118,7 +118,7 @@ function renderPage(htmlContent, options = {}) {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; style-src 'unsafe-inline'; img-src https: http: data: blob:; script-src 'none'; font-src 'none';">
+        content="default-src 'none'; style-src 'unsafe-inline'; img-src https: http: data: blob:; script-src 'unsafe-inline'; font-src 'none';">
   <meta name="generator" content="md-renderer/3.0">
   ${faviconTag(favicon)}
   <title>${esc(pageTitle)}</title>
@@ -127,9 +127,39 @@ function renderPage(htmlContent, options = {}) {
 </head>
 <body>
 ${doodle}
-<div class="container">
+<div class="container rendered-content">
 ${htmlContent}
 </div>
+<script>
+// Client-side style injector for user-provided inline styles
+(function() {
+  function injectClientStyles() {
+    const elements = document.querySelectorAll('[data-user-style]');
+    elements.forEach(function(element) {
+      const styleData = element.getAttribute('data-user-style');
+      if (!styleData) return;
+      
+      try {
+        const styles = JSON.parse(styleData);
+        Object.entries(styles).forEach(function([property, value]) {
+          element.style[property] = value;
+        });
+        element.removeAttribute('data-user-style');
+      } catch (e) {
+        console.warn('Invalid user style data:', e);
+        element.removeAttribute('data-user-style');
+      }
+    });
+  }
+  
+  // Inject styles when DOM is ready
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', injectClientStyles);
+  } else {
+    injectClientStyles();
+  }
+})();
+</script>
 </body>
 </html>`;
 }

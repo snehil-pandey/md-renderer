@@ -153,7 +153,40 @@ check('XSS: script stripped',    !parseMarkdown('<script>alert(1)</script>').inc
 check('XSS: onerror not in attr',!/<[^>]+onerror/i.test(parseMarkdown('![x](x)')));
 check('XSS: js: href blocked',   !parseMarkdown('[x](javascript:alert(1))').includes('href="javascript'));
 
-// ─── 5. Renderer ─────────────────────────────────────────────────────────────
+// ─── 5. Sanitizer (inline styles) ─────────────────────────────────────────────
+console.log('\n=== SANITIZER: inline styles ===');
+const { sanitize } = require('./utils/sanitizer');
+
+// Test basic inline styles
+const styledHtml = sanitize('<p style="color: red; font-size: 16px;">Hello</p>');
+check('p with safe styles → data-user-style', styledHtml.includes('data-user-style') && !styledHtml.includes(' style='));
+check('data-user-style contains JSON', styledHtml.includes('&quot;color&quot;:&quot;red&quot;') && styledHtml.includes('&quot;fontSize&quot;:&quot;16px&quot;'));
+
+// Test headings with styles
+const headingHtml = sanitize('<h1 style="text-align: center; margin-bottom: 20px;">Title</h1>');
+check('h1 with styles → data-user-style', headingHtml.includes('data-user-style'));
+check('h1 styles converted to camelCase', headingHtml.includes('&quot;textAlign&quot;:&quot;center&quot;') && headingHtml.includes('&quot;marginBottom&quot;:&quot;20px&quot;'));
+
+// Test KaTeX spans keep style attribute
+const katexHtml = sanitize('<span style="height: 1em; vertical-align: -0.25em;">Math</span>');
+check('KaTeX span keeps style attribute', katexHtml.includes('style="') && katexHtml.includes('height:1em'));
+check('KaTeX span does not get data-user-style', !katexHtml.includes('data-user-style'));
+
+// Test unsafe styles are filtered
+const unsafeHtml = sanitize('<p style="color: red; javascript: alert(1);">Test</p>');
+check('unsafe styles filtered out', !unsafeHtml.includes('javascript') && unsafeHtml.includes('color'));
+
+// Test event handlers are stripped
+const eventHtml = sanitize('<p style="color: blue;" onclick="alert(1)">Safe</p>');
+check('onclick stripped', !eventHtml.includes('onclick'));
+check('safe style preserved', eventHtml.includes('data-user-style'));
+
+// Test complex elements
+const complexHtml = sanitize('<div style="background: #f0f0f0; padding: 10px;"><blockquote style="border-left: 3px solid blue;">Quote</blockquote></div>');
+check('div styles → data-user-style', complexHtml.includes('data-user-style'));
+check('blockquote styles → data-user-style', complexHtml.includes('<blockquote data-user-style'));
+
+// ─── 6. Renderer ──────────────────────────────────────────────────────────────
 console.log('\n=== RENDERER: server mode ===');
 const md = '# Test Page\n\nHello world.';
 const html = parseMarkdown(md);
@@ -163,13 +196,13 @@ const page = renderPage(html, { theme, markdownSource: md });
 check('DOCTYPE present',        page.startsWith('<!DOCTYPE'));
 check('charset UTF-8',          page.includes('charset="UTF-8"'));
 check('CSP meta tag',           page.includes('Content-Security-Policy'));
-check('script-src none',        page.includes("script-src 'none'"));
+check('script-src unsafe-inline', page.includes("script-src 'unsafe-inline'"));
 check('title from h1',          page.includes('<title>Test Page</title>'));
-check('container div',          page.includes('class="container"'));
+check('container rendered-content', page.includes('class="container rendered-content"'));
 check('theme CSS inlined',      page.includes('<style>') && page.includes('font-family'));
 check('doodle injected',        page.includes('class="doodle"'));
 check('KaTeX CSS inlined',      page.includes('katex'));
-check('no script tag',          !page.includes('<script'));
+check('has script tag',         page.includes('<script'));
 
 // Explicit title override
 const withTitle = renderPage(html, { theme, title: 'Custom Title', markdownSource: md });
@@ -180,6 +213,15 @@ const withHttpFav  = renderPage(html, { theme, favicon: 'https://example.com/fav
 const withEmojiFav = renderPage(html, { theme, favicon: '🦊', markdownSource: md });
 check('https favicon tag present', withHttpFav.includes('rel="icon"') && withHttpFav.includes('example.com'));
 check('emoji favicon → SVG data URI', withEmojiFav.includes('rel="icon"') && withEmojiFav.includes('data:image/svg'));
+
+// Test client-side style injection
+console.log('\n=== RENDERER: client-side style injection ===');
+const testStyledHtml = '<p data-user-style="{&quot;color&quot;:&quot;red&quot;}">Test</p>';
+const styledPage = renderPage(testStyledHtml, { theme, markdownSource: md });
+check('rendered-content class added', styledPage.includes('class="container rendered-content"'));
+check('client-side script included', styledPage.includes('injectClientStyles'));
+check('script runs on DOM ready', styledPage.includes('DOMContentLoaded'));
+check('CSP allows inline scripts', styledPage.includes("script-src 'unsafe-inline'"));
 
 // All 6 themes render complete documents
 console.log('\n=== RENDERER: all themes ===');
@@ -231,7 +273,28 @@ const meta = getThemeMeta();
 check('getThemeMeta returns renderOn', meta.every(m => m.renderOn));
 check('documentation isDefault', meta.find(m => m.key === 'documentation').isDefault === true);
 
-// ─── 7. LRU cache ─────────────────────────────────────────────────────────────
+// ─── 7. Client-side style injector ──────────────────────────────────────────
+console.log('\n=== CLIENT-SIDE STYLE INJECTOR ===');
+const { convertStyleToClientData, isSafeCssProperty } = require('./utils/clientStyleInjector');
+
+// Test style conversion
+const clientData = convertStyleToClientData('color: red; font-size: 16px; margin-top: 10px;');
+check('style → JSON data', clientData === '{"color":"red","fontSize":"16px","marginTop":"10px"}');
+
+const emptyData = convertStyleToClientData('');
+check('empty style → empty string', emptyData === '');
+
+const unsafeData = convertStyleToClientData('color: blue; javascript: alert(1);');
+check('unsafe style filtered', unsafeData === '{"color":"blue"}');
+
+// Test safe CSS properties
+check('safe prop: color', isSafeCssProperty('color'));
+check('safe prop: fontSize', isSafeCssProperty('fontSize'));
+check('safe prop: backgroundColor', isSafeCssProperty('backgroundColor'));
+check('unsafe prop: behavior', !isSafeCssProperty('behavior'));
+check('unsafe prop: binding', !isSafeCssProperty('binding'));
+
+// ─── 8. LRU cache ─────────────────────────────────────────────────────────────
 console.log('\n=== LRU CACHE ===');
 cache.set('k1', 'alpha');
 cache.set('k2', 'x'.repeat(4096));

@@ -6,6 +6,27 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [3.1.0] — 2026-05-04
+
+### Added
+
+**Client-side inline style injection for simple HTML elements**
+
+Simple HTML tags (`p`, `div`, `h1-h6`, `strong`, `em`, `u`, `s`, `del`, `ins`, `mark`, `sub`, `sup`, `small`, `ul`, `ol`, `li`, `blockquote`, `section`, `article`, `header`, `footer`, `main`, `nav`, `aside`, `details`, `summary`, `figure`, `figcaption`, `table`, `thead`, `tbody`, `tfoot`, `tr`, `caption`) with inline styles are now supported through client-side injection.
+
+- Server-side sanitization converts `style="color: red; font-size: 16px;"` to `data-user-style="{&quot;color&quot;:&quot;red&quot;,&quot;fontSize&quot;:&quot;16px&quot;}"`
+- Client-side JavaScript injects these styles safely after DOM ready, preventing XSS while preserving user styling
+- KaTeX spans retain server-side style processing for math rendering compatibility
+- CSP updated to allow inline scripts for style injection: `script-src 'unsafe-inline'`
+
+### Changed
+
+- Server-rendered pages now include a small inline script for style injection
+- Container div class changed from `class="container"` to `class="container rendered-content"`
+- Test expectations updated to reflect new client-side style behavior
+
+---
+
 ## [3.0.0] — 2026-04-24
 
 ### Added
@@ -15,6 +36,7 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 Everything that arrives at the API (query params, JSON config file, inline theme object) now goes through a single `fromQuery()` or `fromJson()` call and comes out as one `RenderConfig` shape. Before this, the route file was doing input parsing, URL validation, and rendering decisions in the same breath, which made the JSON config path repeat logic from the direct-params path. The configParser eliminates that.
 
 `RenderConfig` fields:
+
 - `mdUrl` — validated `URL` object, or `null` for the local README
 - `title` — explicit page title, or `null` (falls back to first H1 in Markdown)
 - `favicon` — `https://` URL, `data:image/` URI, or single emoji character
@@ -31,12 +53,12 @@ The `theme` field in a JSON config file can now be an object instead of a string
 
 ```json
 {
-  "md":    "https://raw.githubusercontent.com/...",
+  "md": "https://raw.githubusercontent.com/...",
   "title": "My Docs",
   "favicon": "📖",
   "theme": {
-    "label":  "My Custom Theme",
-    "css":    "body { ... } .container { max-width: 800px; margin: 0 auto; }",
+    "label": "My Custom Theme",
+    "css": "body { ... } .container { max-width: 800px; margin: 0 auto; }",
     "doodle": ""
   }
 }
@@ -47,6 +69,7 @@ The `theme` field in a JSON config file can now be an object instead of a string
 `title` overrides the page `<title>` tag (the first H1 heading is used otherwise).
 
 `favicon` accepts three formats:
+
 - `"https://example.com/icon.png"` — standard URL, fetched by the browser
 - `"data:image/png;base64,…"` — inline data URI
 - A single emoji character — converted to an inline SVG data URI on the server
@@ -54,6 +77,7 @@ The `theme` field in a JSON config file can now be an object instead of a string
 **`renderOn: "server" | "client"` on built-in themes**
 
 Built-in themes in `themeEngine.js` now carry a `renderOn` field:
+
 - `"server"` — server parses Markdown and sends complete HTML. Browser needs no JavaScript.
 - `"client"` — server embeds raw Markdown in an HTML shell; browser parses it using markdown-it, DOMPurify, and highlight.js loaded from jsDelivr CDN.
 
@@ -95,7 +119,7 @@ CSP for client pages: `script-src https://cdn.jsdelivr.net 'unsafe-inline'` (nec
 ### Added
 
 - KaTeX server-side math rendering — inline `$...$` and display `$$...$$`
-- Mermaid diagram support via `mermaid.ink` — `\`\`\`mermaid\`\`\`` blocks converted to `<img>` pointing at the public SVG renderer
+- Mermaid diagram support via `mermaid.ink` — `\`\`\`mermaid\`\`\``blocks converted to`<img>` pointing at the public SVG renderer
 - Emoji shortcodes via `markdown-it-emoji`
 - Footnotes via `markdown-it-footnote`
 - Subscript and superscript via `markdown-it-sub` / `markdown-it-sup`
