@@ -2,7 +2,7 @@
 
 I built this because I kept writing the same Markdown rendering code in every project. Add a dependency, wire up a parser, handle sanitisation, pick fonts, repeat. Six months later you have three apps each doing it slightly differently, one of them with an XSS hole you don't know about yet.
 
-md-renderer is a single HTTP endpoint. You give it a URL to a Markdown file and it gives you back a complete HTML page, already themed and safe to display. That's the whole thing.
+md-renderer provides a web UI at `/` and an HTTP endpoint for rendering Markdown URLs into complete, themed HTML pages.
 
 ---
 
@@ -23,14 +23,14 @@ If you pass the same URL again within five minutes, the server returns the cache
 ```bash
 git clone <this-repo> && cd md-renderer
 npm install
-node server.js
-# open http://localhost:3000
+npm start
+# open http://localhost:3000 for the web UI
 ```
 
 No `.env` file needed. The only env var is `PORT` (default `3000`).
 
 ```bash
-PORT=8080 node server.js
+PORT=8080 npm start
 ```
 
 ---
@@ -47,7 +47,7 @@ PORT=8080 node server.js
 | `favicon` | string | —                 | `https://` URL, `data:image/` URI, or a single emoji.                                        |
 | `config`  | string | —                 | URL to a [JSON config file](#json-config-files). Covers all of the above plus inline themes. |
 
-When `md` is omitted, the server renders its own README (this file).
+With no `md` or `config` parameter, `/` serves the web UI. Requests with `md` or `config` use the server-side rendering endpoint.
 
 ### `GET /health`
 
@@ -362,7 +362,7 @@ To redeploy on every push, Vercel does this automatically once connected.
 3. Connect your repo. Set:
    - **Environment**: Node
    - **Build command**: `npm install`
-   - **Start command**: `node server.js`
+   - **Start command**: `npm start`
 4. Render gives you a `https://<name>.onrender.com` URL.
 
 Render's free tier spins the service down after 15 minutes of inactivity. The first request after a cold start takes ~30 seconds. Paid tier keeps it warm.

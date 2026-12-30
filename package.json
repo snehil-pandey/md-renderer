@@ -1,10 +1,12 @@
 {
   "name": "md-renderer",
   "version": "6.0.0",
-  "description": "Render Markdown files from URLs into themed HTML pages via a single HTTP endpoint",
+  "description": "A web UI and HTTP endpoint for rendering Markdown files into themed HTML pages",
   "main": "server.js",
   "scripts": {
+    "prestart": "npm run build",
     "start": "node server.js",
+    "predev": "npm run build",
     "dev": "node --watch server.js",
     "test": "node test.js",
     "build": "node build.js",

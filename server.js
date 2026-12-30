@@ -19,6 +19,7 @@
 
 const express     = require('express');
 const compression = require('compression');
+const path        = require('path');
 
 const renderRouter = require('./routes/render');
 
@@ -26,6 +27,7 @@ const renderRouter = require('./routes/render');
 // App configuration
 // ─────────────────────────────────────────────────────────────────────────────
 const PORT = parseInt(process.env.PORT || '3000', 10);
+const DIST_DIR = path.join(__dirname, 'dist');
 
 const app = express();
 
@@ -68,6 +70,14 @@ app.use(express.json({ limit: '4kb' }));
 // ─────────────────────────────────────────────────────────────────────────────
 // Routes
 // ─────────────────────────────────────────────────────────────────────────────
+app.get('/', (req, res, next) => {
+  if (req.query.md || req.query.config) return next();
+  res.sendFile(path.join(DIST_DIR, 'index.html'), (err) => {
+    if (err) next(err);
+  });
+});
+
+app.use(express.static(DIST_DIR, { index: false }));
 app.use('/', renderRouter);
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -105,7 +115,7 @@ app.use((err, _req, res, _next) => {
 // ─────────────────────────────────────────────────────────────────────────────
 const server = app.listen(PORT, () => {
   console.log(`\n  md-renderer running`);
-  console.log(`  → http://localhost:${PORT}/`);
+  console.log(`  → http://localhost:${PORT}/ (web UI)`);
   console.log(`  → http://localhost:${PORT}/?md=<github_raw_url>&theme=<theme>`);
   console.log(`  → http://localhost:${PORT}/health\n`);
 });
