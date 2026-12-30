@@ -5,17 +5,17 @@
  * extension stack modelled on what GitHub + GitLab render natively.
  *
  * EXTENSION STACK
- * ┌──────────────────────────┬─────────────────────────────────────────────────┐
- * │ Extension                │ Syntax                                          │
- * ├──────────────────────────┼─────────────────────────────────────────────────┤
- * │ Task lists               │ - [x] done  / - [ ] todo                        │
+ * ┌──────────────────────────┬────────────────────────────────────────────────┐
+ * │ Extension                │ Syntax                                         │
+ * ├──────────────────────────┼────────────────────────────────────────────────┤
+ * │ Task lists               │ - [x] done  / - [ ] todo                       │
  * │ Heading anchors          │ auto-id + self-link                             │
  * │ Syntax highlighting      │ ```lang … ``` (highlight.js server-side)        │
  * │ Mermaid diagrams         │ ```mermaid … ``` → mermaid.ink SVG image        │
  * │ KaTeX inline math        │ $e = mc^2$                                      │
- * │ KaTeX display math       │ $$\int_0^\infty e^{-x}\,dx = 1$$                │
+ * │ KaTeX display math       │ $$\int_0^\infty e^{-x}\,dx = 1$$              │
  * │ Footnotes                │ [^1] / [^1]: text                               │
- * │ Subscript / Superscript  │ H~2~O  /  E=mc^2^                               │
+ * │ Subscript / Superscript  │ H~2~O  /  E=mc^2^                              │
  * │ Emoji                    │ :rocket: :tada: (GitHub shortcodes)             │
  * │ Custom containers        │ ::: warning … :::                               │
  * │ Definition lists         │ Term \n: Definition                             │
@@ -23,7 +23,7 @@
  * │ Tables                   │ GFM-style pipe tables                           │
  * │ Linkify                  │ bare https:// → <a>                             │
  * │ Typographer              │ smart quotes, dashes, ellipsis                  │
- * └──────────────────────────┴─────────────────────────────────────────────────┘
+ * └──────────────────────────┴────────────────────────────────────────────────┘
  *
  * MERMAID APPROACH
  *   Server-side Mermaid rendering requires a headless browser (Puppeteer),
@@ -61,10 +61,15 @@ function highlight(str, lang) {
   const wrap = (inner, l) =>
     `<pre class="hljs-pre"><code class="hljs${l ? ` language-${l}` : ''}">${inner}</code></pre>`;
 
+  // Highlighting is CPU-heavy: skip huge blocks, and only guess on small ones.
+  const plain = () => wrap(MarkdownIt().utils.escapeHtml(str), '');
+  if (str.length > 50_000) return plain();
+
   if (lang && hljs.getLanguage(lang)) {
     try { return wrap(hljs.highlight(str, { language: lang, ignoreIllegals: true }).value, lang); }
-    catch {}
+    catch { /* fall through to plain text */ }
   }
+  if (lang || str.length > 2_000) return plain();
   try {
     const r = hljs.highlightAuto(str);
     return wrap(r.value, r.language || '');
@@ -77,7 +82,7 @@ function highlight(str, lang) {
 // mermaid.ink accepts base64-encoded Mermaid source and returns an SVG.
 // No npm dependencies required; the browser makes one lightweight request.
 function mermaidToImg(source) {
-  const encoded = Buffer.from(source.trim()).toString('base64');
+  const encoded = btoa(String.fromCharCode(...new TextEncoder().encode(source.trim())));
   const url = `https://mermaid.ink/img/${encoded}?type=svg`;
   return (
     `<figure class="mermaid-diagram">` +
@@ -92,7 +97,7 @@ function renderMath(src, displayMode) {
     return katex.renderToString(src, {
       displayMode,
       throwOnError: false,
-      output: 'html',        // pure HTML spans, no MathML
+      output: 'mathml',      // native browser math: no CSS, fonts or SVG needed
       strict: false,
     });
   } catch (e) {
@@ -185,7 +190,7 @@ const CONTAINER_TYPES = ['tip', 'warning', 'danger', 'info', 'note', 'details'];
 
 // ─── markdown-it instance ─────────────────────────────────────────────────────
 const md = new MarkdownIt({
-  html:       true,     // allow raw HTML in source (sanitized later for security)
+  html:       false,    // raw HTML in source is escaped (XSS guard)
   xhtmlOut:   true,
   breaks:     false,    // \n in para → <br> only when true (GitHub = false)
   linkify:    true,
@@ -247,6 +252,44 @@ function alignRule(tokens, idx, options, _env, self) {
 md.renderer.rules.th_open = alignRule;
 md.renderer.rules.td_open = alignRule;
 
+// ─── Relative links and images ───────────────────────────────────────────────
+// Resolve against the source file. Relative links to other Markdown files stay
+// inside the renderer.
+md.core.ruler.push('resolve_relative', (state) => {
+  const { baseUrl, theme } = state.env;
+  if (!baseUrl) return;
+  for (const block of state.tokens) {
+    for (const t of block.children || []) {
+      const attr = t.type === 'link_open' ? 'href' : t.type === 'image' ? 'src' : null;
+      const value = attr && t.attrGet(attr);
+      if (!value || value.startsWith('#') || /^[a-z][a-z0-9+.-]*:|^\/\//i.test(value)) continue;
+      let abs;
+      try { abs = new URL(value, baseUrl); } catch { continue; }
+      if (attr === 'href' && /\.(md|markdown|mdx)$/i.test(abs.pathname)) {
+        const q = new URLSearchParams({ md: abs.origin + abs.pathname + abs.search });
+        if (theme) q.set('theme', theme);
+        t.attrSet(attr, `?${q}${abs.hash}`);
+      } else {
+        t.attrSet(attr, abs.href);
+      }
+    }
+  }
+});
+
+// GitHub-style callouts: > [!NOTE], [!TIP], [!IMPORTANT], [!WARNING], [!CAUTION]
+md.core.ruler.before('inline', 'callouts', (state) => {
+  const t = state.tokens;
+  for (let i = 0; i + 2 < t.length; i++) {
+    if (t[i].type !== 'blockquote_open' || t[i + 2].type !== 'inline') continue;
+    const m = t[i + 2].content.match(/^\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\][ \t]*(\n|$)/);
+    if (!m) continue;
+    const kind = m[1].toLowerCase();
+    t[i].attrJoin('class', `callout callout-${kind}`);
+    const label = m[1][0] + kind.slice(1);
+    t[i + 2].content = `**${label}**\n${t[i + 2].content.slice(m[0].length)}`;
+  }
+});
+
 // ─── Public API ───────────────────────────────────────────────────────────────
 /**
  * Parse Markdown text → sanitised HTML.
@@ -254,12 +297,12 @@ md.renderer.rules.td_open = alignRule;
  * @returns {string}
  * @throws {{ code: 422, message: string }}
  */
-function parseMarkdown(markdownText) {
+function parseMarkdown(markdownText, env = {}) {
   if (typeof markdownText !== 'string') {
     throw { code: 422, message: 'Markdown input is not a string.' };
   }
   let raw;
-  try { raw = md.render(markdownText); }
+  try { raw = md.render(markdownText, { ...env }); }
   catch (e) { throw { code: 422, message: `Markdown parsing failed: ${e.message}` }; }
 
   try { return sanitize(raw); }

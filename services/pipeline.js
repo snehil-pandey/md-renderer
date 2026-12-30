@@ -30,7 +30,7 @@ const path = require('path');
 
 const { fetchMarkdown } = require('./fetcher');
 const { parseMarkdown } = require('./parser');
-const { renderPage, renderClientPage, renderErrorPage } = require('./renderer');
+const { renderPage, renderErrorPage } = require('./renderer');
 const { getTheme } = require('./themeEngine');
 
 const DEFAULT_README = path.join(__dirname, '..', 'README.md');
@@ -42,16 +42,13 @@ const DEFAULT_README = path.join(__dirname, '..', 'README.md');
  * @returns {Promise<{ html: string, status: number, headers: object }>}
  */
 async function run(config) {
-  const { mdUrl, md: directMd, theme: themeName, customTheme, title, favicon } = config;
+  const { mdUrl, theme: themeName, customTheme, title, favicon } = config;
 
   // ── 1. Fetch markdown source ───────────────────────────────────────────────
   let markdownSource;
   const responseHeaders = {};
 
-  if (directMd) {
-    // Direct markdown content provided (e.g., from /test endpoint)
-    markdownSource = directMd;
-  } else if (!mdUrl) {
+  if (!mdUrl) {
     // No URL → serve the local README
     try {
       markdownSource = fs.readFileSync(DEFAULT_README, 'utf8');
@@ -75,26 +72,11 @@ async function run(config) {
   // customTheme (from JSON config) takes priority over named built-in theme.
   const themeObj = customTheme || getTheme(themeName);
 
-  // ── 3. Decide where to render ─────────────────────────────────────────────
-  // Built-in themes carry renderOn: 'server' (set in themeEngine.js).
-  // User-defined themes from JSON configs always have renderOn: 'client'
-  // (enforced in configParser.validateCustomTheme — users cannot override this).
-  // Anything without an explicit renderOn falls back to server rendering.
-  const renderOn = themeObj.renderOn || 'server';
-
+  // ── 3. Render (always on the server; pages ship no JavaScript) ────────────
   let html;
   try {
-    if (renderOn === 'client') {
-      // Hand the raw markdown to the browser. The server's job here is limited
-      // to: fetch (with caching), embed, and send back a shell page. Parsing
-      // CPU stays on the client, which matters when many concurrent requests
-      // would otherwise all trigger markdown-it + KaTeX on the same process.
-      html = renderClientPage(markdownSource, { theme: themeObj, title, favicon });
-    } else {
-      // Server-side: parse the markdown into HTML here, return a complete page.
-      const htmlContent = parseMarkdown(markdownSource);
-      html = renderPage(htmlContent, { theme: themeObj, title, favicon, markdownSource });
-    }
+    const htmlContent = parseMarkdown(markdownSource, { baseUrl: mdUrl, theme: customTheme ? null : themeName });
+    html = renderPage(htmlContent, { theme: themeObj, title, favicon, markdownSource });
   } catch (e) {
     return err(e.code || 500, e.message || 'Render failed.');
   }

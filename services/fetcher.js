@@ -16,9 +16,10 @@
 
 'use strict';
 
-const fs = require('fs');
-const path = require('path');
 const cache = require('../utils/cache');
+const { validateMarkdownUrl } = require('../utils/validator');
+
+const MAX_REDIRECTS = 3;
 
 const MAX_BYTES     = 1024 * 1024;   // 1 MB hard limit
 const TIMEOUT_MS    = 3_000;         // 3 seconds upstream timeout
@@ -34,7 +35,7 @@ const REJECTED_TYPES = ['text/html', 'application/json', 'application/xml'];
  * @returns {Promise<{ content: string, fromCache: boolean }>}
  * @throws {{ code: number, message: string }}
  */
-async function fetchMarkdown(url) {
+async function fetchMarkdown(url, opts = {}) {
   const cacheKey = url.toString();
 
   // ── Cache hit ─────────────────────────────────────────────────────────────
@@ -43,63 +44,52 @@ async function fetchMarkdown(url) {
     return { content: cached, fromCache: true };
   }
 
-  // ── Handle file:// URLs for local testing ─────────────────────────────────
-  if (url.protocol === 'file:') {
-    try {
-      // Convert file URL to local path
-      const filePath = path.resolve(url.pathname.replace(/^\//, ''));
-      
-      // Check if file exists and is readable
-      await fs.promises.access(filePath, fs.constants.R_OK);
-      
-      // Read file content
-      const content = await fs.promises.readFile(filePath, 'utf8');
-      
-      // Cache the content
-      cache.set(cacheKey, content);
-      
-      return { content, fromCache: false };
-    } catch (err) {
-      if (err.code === 'ENOENT') {
-        throw { code: 404, message: 'Local file not found.' };
-      }
-      if (err.code === 'EACCES') {
-        throw { code: 403, message: 'Access to local file is forbidden.' };
-      }
-      throw { code: 500, message: `Local file read failed: ${err.message}` };
-    }
-  }
-
   // ── Setup AbortController for the hard timeout ────────────────────────────
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
-  let response;
-  try {
-    response = await fetch(url.toString(), {
-      method: 'GET',
-      signal: controller.signal,
-      headers: {
-        'User-Agent': USER_AGENT,
-        'Accept': 'text/plain, text/markdown, text/x-markdown, */*;q=0.8',
-        // Prefer uncompressed so we can measure bytes ourselves
-        'Accept-Encoding': 'identity',
-      },
-      // Node 18+ fetch respects redirect by default (follow up to 20)
-      redirect: 'follow',
-    });
-  } catch (err) {
-    clearTimeout(timer);
+  const timedOut = { code: 504, message: 'Upstream server did not respond within 3 seconds.' };
 
-    if (err.name === 'AbortError') {
-      throw { code: 504, message: 'Upstream server did not respond within 3 seconds.' };
+  // The timer stays armed until the body is fully read, not just the headers.
+  try {
+    let current = url;
+    for (let hop = 0; ; hop++) {
+      let response;
+      try {
+        response = await fetch(current.toString(), {
+          signal: controller.signal,
+          headers: { 'User-Agent': USER_AGENT, Accept: 'text/plain, text/markdown, */*;q=0.8' },
+          redirect: 'manual',
+        });
+      } catch (err) {
+        if (controller.signal.aborted) throw timedOut;
+        throw { code: 502, message: 'Could not reach upstream server.' };
+      }
+
+      const location = response.headers.get('location');
+      if (response.status >= 300 && response.status < 400 && location) {
+        // Every hop must pass the same allowlist as the original URL.
+        const next = validateMarkdownUrl(new URL(location, current).href, opts);
+        if (hop >= MAX_REDIRECTS || !next.valid) {
+          throw { code: 502, message: 'Upstream redirected somewhere that is not allowed.' };
+        }
+        current = next.url;
+        continue;
+      }
+
+      try {
+        return await readBody(response, cacheKey);
+      } catch (err) {
+        if (controller.signal.aborted) throw timedOut;
+        throw err;
+      }
     }
-    // Network-level failure (DNS, TCP, TLS, etc.)
-    throw { code: 502, message: `Could not reach upstream server: ${err.message}` };
   } finally {
     clearTimeout(timer);
   }
+}
 
+async function readBody(response, cacheKey) {
   // ── HTTP status mapping ───────────────────────────────────────────────────
   if (response.status === 404) {
     throw { code: 404, message: 'Markdown file not found at the given URL.' };
@@ -166,7 +156,7 @@ async function fetchMarkdown(url) {
     }
   } catch (err) {
     // Re-throw our own typed errors unchanged
-    if (err && err.code) throw err;
+    if (err && typeof err.code === 'number') throw err;
     // Unexpected read error
     throw { code: 502, message: `Stream read failed: ${err.message}` };
   }

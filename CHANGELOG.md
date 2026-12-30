@@ -6,62 +6,39 @@ Versioning follows [Semantic Versioning](https://semver.org/).
 
 ---
 
-## [3.1.1] — 2026-05-04
+## 6.0.0
 
-### Changed
+- URL and JSON builder, new paper-and-ink design.
+- Vercel replaces GitHub Pages.
+- CI: lint, unit, build, size, browser tests, audit, CodeQL.
 
-**Reverted JSON theme loading system**
+## 5.0.0
 
-- Removed JSON file-based theme loading from themeEngine.js due to user feedback about theme appearance quality
-- Restored original hardcoded theme system with 6 built-in themes (scientific-doc, artistic-story, documentation, ancient-script, story, poem)
-- Removed fs/path module dependencies and loadThemesFromFiles function
-- Maintained backward compatibility and all existing theme functionality
+- New home page with theme previews, local files and paste.
+- Reading bar, contents, progress, code copy buttons.
+- Explicit `embed=true` mode with height messages.
+- GitHub callouts and four new themes.
 
-### Added
+## 4.0.0
 
-**Enhanced Mermaid diagram support in test.md**
+- Static site for GitHub Pages: rendering happens in the browser.
+- Guide rewritten for readers.
 
-- Added comprehensive Mermaid diagram examples to test.md including flowchart, sequence diagram, class diagram, state diagram, and Gantt chart
-- Updated test.md feature list to include Mermaid diagram support validation
-- All Mermaid diagrams are rendered server-side via mermaid.ink SVG conversion
+## 3.2.0
 
----
+- Home page with an input form and usage guide.
+- Rendered links can be embedded in iframes; the home page cannot.
+- Seven new themes, shared responsive rules, HTTP caching, GitHub blob links.
 
-## [3.1.0] — 2026-05-04
+## 3.1.0
 
-### Added
-
-**Client-side inline style injection for simple HTML elements**
-
-Simple HTML tags (`p`, `div`, `h1-h6`, `strong`, `em`, `u`, `s`, `del`, `ins`, `mark`, `sub`, `sup`, `small`, `ul`, `ol`, `li`, `blockquote`, `section`, `article`, `header`, `footer`, `main`, `nav`, `aside`, `details`, `summary`, `figure`, `figcaption`, `table`, `thead`, `tbody`, `tfoot`, `tr`, `caption`) with inline styles are now supported through client-side injection.
-
-- Server-side sanitization converts `style="color: red; font-size: 16px;"` to `data-user-style="{&quot;color&quot;:&quot;red&quot;,&quot;fontSize&quot;:&quot;16px&quot;}"`
-- Client-side JavaScript injects these styles safely after DOM ready, preventing XSS while preserving user styling
-- KaTeX spans retain server-side style processing for math rendering compatibility
-- CSP updated to allow inline scripts for style injection: `script-src 'unsafe-inline'`
-
-**Theme system separation for user contributions**
-
-- All 6 built-in themes (scientific-doc, artistic-story, documentation, ancient-script, story, poem) now available as individual JSON files in `/themes` directory
-- Each theme file contains: label, description, renderOn mode, decorative doodle SVG, and complete CSS styling
-- Enables easy theme creation, sharing, and community contributions via pull requests
-- Maintains backward compatibility with existing themeEngine.js integration
-
-**Enhanced test endpoint**
-
-- New `/test` URL endpoint serves comprehensive test.md document demonstrating all supported HTML elements and attributes
-- Test document includes inline styles, tables, links, images, forms, collapsible content, and sanitization examples
-- Automatically falls back to built-in test content if test.md is missing
-
-### Changed
-
-- Server-rendered pages now include a small inline script for style injection
-- Container div class changed from `class="container"` to `class="container rendered-content"`
-- Test expectations updated to reflect new client-side style behavior
-- Pipeline.js now supports direct markdown content via `md` field in config
-- ConfigParser.js updated to handle direct markdown content for local testing
-
----
+- Fixed script injection through Markdown and custom theme CSS/SVG.
+- Redirects are re-checked against the host allowlist; the timeout now covers the body.
+- All themes render on the server. Pages ship no JavaScript.
+- Relative links and images now work.
+- Math is rendered as MathML (fixes missing square roots).
+- Large code blocks no longer stall the server.
+- node_modules is no longer tracked.
 
 ## [3.0.0] — 2026-04-24
 
@@ -72,7 +49,6 @@ Simple HTML tags (`p`, `div`, `h1-h6`, `strong`, `em`, `u`, `s`, `del`, `ins`, `
 Everything that arrives at the API (query params, JSON config file, inline theme object) now goes through a single `fromQuery()` or `fromJson()` call and comes out as one `RenderConfig` shape. Before this, the route file was doing input parsing, URL validation, and rendering decisions in the same breath, which made the JSON config path repeat logic from the direct-params path. The configParser eliminates that.
 
 `RenderConfig` fields:
-
 - `mdUrl` — validated `URL` object, or `null` for the local README
 - `title` — explicit page title, or `null` (falls back to first H1 in Markdown)
 - `favicon` — `https://` URL, `data:image/` URI, or single emoji character
@@ -89,12 +65,12 @@ The `theme` field in a JSON config file can now be an object instead of a string
 
 ```json
 {
-  "md": "https://raw.githubusercontent.com/...",
+  "md":    "https://raw.githubusercontent.com/...",
   "title": "My Docs",
   "favicon": "📖",
   "theme": {
-    "label": "My Custom Theme",
-    "css": "body { ... } .container { max-width: 800px; margin: 0 auto; }",
+    "label":  "My Custom Theme",
+    "css":    "body { ... } .container { max-width: 800px; margin: 0 auto; }",
     "doodle": ""
   }
 }
@@ -105,7 +81,6 @@ The `theme` field in a JSON config file can now be an object instead of a string
 `title` overrides the page `<title>` tag (the first H1 heading is used otherwise).
 
 `favicon` accepts three formats:
-
 - `"https://example.com/icon.png"` — standard URL, fetched by the browser
 - `"data:image/png;base64,…"` — inline data URI
 - A single emoji character — converted to an inline SVG data URI on the server
@@ -113,7 +88,6 @@ The `theme` field in a JSON config file can now be an object instead of a string
 **`renderOn: "server" | "client"` on built-in themes**
 
 Built-in themes in `themeEngine.js` now carry a `renderOn` field:
-
 - `"server"` — server parses Markdown and sends complete HTML. Browser needs no JavaScript.
 - `"client"` — server embeds raw Markdown in an HTML shell; browser parses it using markdown-it, DOMPurify, and highlight.js loaded from jsDelivr CDN.
 
@@ -155,7 +129,7 @@ CSP for client pages: `script-src https://cdn.jsdelivr.net 'unsafe-inline'` (nec
 ### Added
 
 - KaTeX server-side math rendering — inline `$...$` and display `$$...$$`
-- Mermaid diagram support via `mermaid.ink` — `\`\`\`mermaid\`\`\``blocks converted to`<img>` pointing at the public SVG renderer
+- Mermaid diagram support via `mermaid.ink` — `\`\`\`mermaid\`\`\`` blocks converted to `<img>` pointing at the public SVG renderer
 - Emoji shortcodes via `markdown-it-emoji`
 - Footnotes via `markdown-it-footnote`
 - Subscript and superscript via `markdown-it-sub` / `markdown-it-sup`

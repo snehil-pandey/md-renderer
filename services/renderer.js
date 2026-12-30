@@ -45,19 +45,7 @@
 
 'use strict';
 
-const fs   = require('fs');
-const path = require('path');
 const { getTheme } = require('./themeEngine');
-
-// ─── KaTeX CSS — stripped and inlined once at startup ────────────────────────
-let KATEX_CSS = '';
-try {
-  const cssPath = path.join(__dirname, '..', 'node_modules', 'katex', 'dist', 'katex.min.css');
-  let raw = fs.readFileSync(cssPath, 'utf8');
-  raw = raw.replace(/@font-face\s*\{[^{}]*\}/g, '');
-  raw = raw.replace(/font-family:KaTeX_[^;,}"']+/g, 'font-family:math,serif');
-  KATEX_CSS = raw;
-} catch { KATEX_CSS = ''; }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
 function esc(s) {
@@ -118,149 +106,18 @@ function renderPage(htmlContent, options = {}) {
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; style-src 'unsafe-inline'; img-src https: http: data: blob:; script-src 'unsafe-inline'; font-src 'none';">
+        content="default-src 'none'; style-src 'unsafe-inline'; img-src https: http: data: blob:; script-src 'none'; font-src 'none';">
   <meta name="generator" content="md-renderer/3.0">
   ${faviconTag(favicon)}
   <title>${esc(pageTitle)}</title>
   <style>${resolvedTheme.css}</style>
-  ${KATEX_CSS ? `<style>${KATEX_CSS}</style>` : ''}
+  <style>*{box-sizing:border-box}.container{width:100%;min-width:0;overflow-wrap:break-word}img,svg.mermaid,video{max-width:100%;height:auto}pre,math[display=block]{overflow-x:auto;max-width:100%}table{display:block;max-width:100%;overflow-x:auto}blockquote.callout{border-left:4px solid #2f81f7;opacity:1}blockquote.callout-tip{border-color:#2da44e}blockquote.callout-important{border-color:#8957e5}blockquote.callout-warning{border-color:#d4a017}blockquote.callout-caution{border-color:#e5534b}:is(h1,h2,h3,h4) a{color:inherit;text-decoration:none}@media print{a{text-decoration:underline}}@media(max-width:600px){.container{padding:20px 16px!important;margin:0!important}.doodle{display:none}}</style>
 </head>
 <body>
 ${doodle}
-<div class="container rendered-content">
+<div class="container">
 ${htmlContent}
 </div>
-<script>
-// Client-side style injector for user-provided inline styles
-(function() {
-  function injectClientStyles() {
-    const elements = document.querySelectorAll('[data-user-style]');
-    elements.forEach(function(element) {
-      const styleData = element.getAttribute('data-user-style');
-      if (!styleData) return;
-      
-      try {
-        const styles = JSON.parse(styleData);
-        Object.entries(styles).forEach(function([property, value]) {
-          element.style[property] = value;
-        });
-        element.removeAttribute('data-user-style');
-      } catch (e) {
-        console.warn('Invalid user style data:', e);
-        element.removeAttribute('data-user-style');
-      }
-    });
-  }
-  
-  // Inject styles when DOM is ready
-  if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', injectClientStyles);
-  } else {
-    injectClientStyles();
-  }
-})();
-</script>
-</body>
-</html>`;
-}
-
-// ─── renderClientPage — client-side ──────────────────────────────────────────
-/**
- * The server embeds the raw Markdown as a JSON string and ships a small
- * inline script that renders it using markdown-it loaded from jsDelivr.
- *
- * Why jsDelivr and not self-hosted?
- *   Bundling and inlining markdown-it (~72KB) + DOMPurify (~45KB) for every
- *   client-side response would make each page ~120KB heavier than the
- *   server-rendered equivalent. jsDelivr is globally cached — on a browser
- *   that has visited any page using the same CDN URLs, the scripts are
- *   already in the disk cache. Net transfer: near zero.
- *
- *   If you need fully offline client-side rendering, replace the CDN
- *   <script src> with a local /static/ route that serves these files.
- *
- * CSP adjustment:
- *   Client pages relax script-src to allow jsDelivr and unsafe-inline
- *   (needed for the tiny initialisation script). Style-src remains
- *   unsafe-inline (same as server pages). No other permissions change.
- *
- * @param {string} rawMarkdown   — raw Markdown source (embedded as JSON string)
- * @param {object} options       — { theme, title, favicon }
- * @returns {string}
- */
-function renderClientPage(rawMarkdown, options = {}) {
-  const { theme, title: explicitTitle, favicon } = options;
-  const resolvedTheme = theme || getTheme('documentation');
-
-  // We don't have HTML yet (no server parsing), so title comes from explicit
-  // option or a fast regex over the raw Markdown.
-  const pageTitle = explicitTitle || extractTitle(rawMarkdown) || 'Rendered Markdown';
-  const doodle    = resolvedTheme.doodle || '';
-
-  // The raw Markdown is JSON.stringified so it's safe to embed inside a JS string.
-  const encodedMd = JSON.stringify(rawMarkdown);
-
-  // CDN versions — pin these so cached copies are reused across pages.
-  const MD_IT_CDN  = 'https://cdn.jsdelivr.net/npm/markdown-it@14/dist/markdown-it.min.js';
-  const PURIFY_CDN = 'https://cdn.jsdelivr.net/npm/dompurify@3/dist/purify.min.js';
-  const HLJS_CDN   = 'https://cdn.jsdelivr.net/npm/highlight.js@11/build/highlight.min.js';
-  const HLJS_CSS   = 'https://cdn.jsdelivr.net/npm/highlight.js@11/styles/github.min.css';
-
-  return `<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy"
-        content="default-src 'none'; style-src 'unsafe-inline' https://cdn.jsdelivr.net; img-src https: http: data: blob:; script-src https://cdn.jsdelivr.net 'unsafe-inline'; font-src 'none';">
-  <meta name="generator" content="md-renderer/3.0 client-render">
-  ${faviconTag(favicon)}
-  <title>${esc(pageTitle)}</title>
-  <style>${resolvedTheme.css}</style>
-  <link rel="stylesheet" href="${HLJS_CSS}">
-  ${KATEX_CSS ? `<style>${KATEX_CSS}</style>` : ''}
-</head>
-<body>
-${doodle}
-<div class="container" id="md-container">
-  <p style="color:#888;font-family:system-ui;padding:2rem">Rendering…</p>
-</div>
-<script type="application/json" id="md-source">${encodedMd}</script>
-<script src="${MD_IT_CDN}" defer></script>
-<script src="${PURIFY_CDN}" defer></script>
-<script src="${HLJS_CDN}" defer></script>
-<script>
-// Runs after all defer scripts have loaded.
-// markdown-it, DOMPurify, and hljs are now available as globals.
-document.addEventListener('DOMContentLoaded', function () {
-  var raw  = JSON.parse(document.getElementById('md-source').textContent);
-  var cont = document.getElementById('md-container');
-
-  var md = window.markdownit({
-    html:       false,
-    linkify:    true,
-    typographer: true,
-    highlight: function (str, lang) {
-      if (lang && window.hljs && window.hljs.getLanguage(lang)) {
-        try {
-          return '<pre class="hljs-pre"><code class="hljs language-' + lang + '">' +
-                 window.hljs.highlight(str, { language: lang, ignoreIllegals: true }).value +
-                 '</code></pre>';
-        } catch (e) {}
-      }
-      return '<pre class="hljs-pre"><code class="hljs">' +
-             md.utils.escapeHtml(str) + '</code></pre>';
-    }
-  });
-
-  var rawHtml  = md.render(raw);
-  var safeHtml = window.DOMPurify
-    ? DOMPurify.sanitize(rawHtml, { FORBID_TAGS: ['script','style'], FORBID_ATTR: ['onerror','onclick','onload'] })
-    : rawHtml;  // fallback: DOMPurify not loaded yet (should not happen with defer)
-
-  cont.innerHTML = safeHtml;
-});
-</script>
 </body>
 </html>`;
 }
@@ -330,4 +187,4 @@ function renderErrorPage(statusCode, message) {
 </html>`;
 }
 
-module.exports = { renderPage, renderClientPage, renderErrorPage, extractTitle };
+module.exports = { renderPage, renderErrorPage, extractTitle };

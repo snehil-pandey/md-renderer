@@ -61,6 +61,7 @@
 
 const { listThemes, DEFAULT_THEME } = require('../services/themeEngine');
 const { validateMarkdownUrl }        = require('./validator');
+const { sanitizeSvg }                = require('./sanitizer');
 
 // Minimum CSS length — catches empty or placeholder CSS before the pipeline
 // wastes time on a page that will look broken.
@@ -75,6 +76,11 @@ const MIN_CSS_LENGTH = 20;
 function fromQuery(query) {
   const { md, theme, title, favicon } = query;
 
+  if (favicon) {
+    const faviconError = validateFavicon(String(favicon));
+    if (faviconError) return { error: { code: 400, message: faviconError } };
+  }
+
   let mdUrl = null;
   if (md) {
     const v = validateMarkdownUrl(md);
@@ -85,7 +91,6 @@ function fromQuery(query) {
   return {
     config: {
       mdUrl,
-      md: null, // Direct markdown content (used by /test endpoint)
       title:       title   ? String(title).slice(0, 200)   : null,
       favicon:     favicon ? String(favicon).slice(0, 2048) : null,
       theme:       resolveThemeName(theme),
@@ -146,7 +151,6 @@ function fromJson(rawJson, query) {
     return {
       config: {
         mdUrl,
-        md: null, // Direct markdown content (used by /test endpoint)
         title,
         favicon,
         theme:       null,     // no built-in theme selected
@@ -158,7 +162,6 @@ function fromJson(rawJson, query) {
   return {
     config: {
       mdUrl,
-      md: null, // Direct markdown content (used by /test endpoint)
       title,
       favicon,
       theme:       resolveThemeName(themeField),
@@ -204,21 +207,20 @@ function validateCustomTheme(raw) {
   // field — it only exists in the built-in theme objects inside themeEngine.js.
   // If someone passes renderOn in their JSON we silently ignore it rather than
   // erroring, because the safe behaviour (client render) is already applied.
-  const renderOn = 'client';
+  const renderOn = 'server';
   const label    = String(raw.label   || 'Custom Theme').slice(0, 60);
   const doodle   = typeof raw.doodle === 'string' ? raw.doodle : '';
 
-  // Block the most obvious injection vectors in doodle SVG.
-  // (The SVG is injected into the body, not processed by sanitize-html.)
-  if (doodle && /<script/i.test(doodle)) {
-    return { error: 'Inline doodle SVG must not contain <script> elements.' };
-  }
-  if (doodle && /on\w+\s*=/i.test(doodle)) {
-    return { error: 'Inline doodle SVG must not contain event-handler attributes (onclick, etc.).' };
+  // CSS is placed inside <style>. Without "<" it cannot close that element.
+  if (css.includes('<')) return { error: 'theme.css must not contain "<".' };
+
+  // Clear errors for obvious mistakes; sanitizeSvg below is the real guard.
+  if (/<script|\son\w+\s*=/i.test(doodle)) {
+    return { error: 'Inline doodle SVG must not contain scripts or event handlers.' };
   }
 
   return {
-    theme: { renderOn, label, css, doodle, description: 'User-defined inline theme' },
+    theme: { renderOn, label, css, doodle: sanitizeSvg(doodle), description: 'User-defined inline theme' },
   };
 }
 

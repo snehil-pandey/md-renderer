@@ -646,6 +646,38 @@ const THEMES = {
 };
 
 // ─────────────────────────────────────────────────────────────────────────────
+// Palette themes: one layout, different colours.  [page, text, link, panel, border, font, dark]
+const SANS = 'system-ui,-apple-system,"Segoe UI",sans-serif';
+const SERIF = 'Georgia,"Times New Roman",serif';
+const MONO = 'ui-monospace,Consolas,monospace';
+const PALETTES = {
+  'github-light': ['#ffffff','#1f2328','#0969da','#f6f8fa','#d0d7de',SANS,false],
+  'github-dark':  ['#0d1117','#e6edf3','#4493f8','#161b22','#30363d',SANS,true],
+  nord:           ['#2e3440','#eceff4','#88c0d0','#3b4252','#4c566a',SANS,true],
+  dracula:        ['#282a36','#f8f8f2','#8be9fd','#343746','#6272a4',SANS,true],
+  sepia:          ['#f4ecd8','#4b3b2a','#8a4b14','#ebe0c5','#cdbd9b',SERIF,false],
+  terminal:       ['#050b05','#7cfc8a','#d7ff5f','#0d180d','#1f4d25',MONO,true],
+  paper:          ['#fbf6ee','#2b2620','#9a3412','#f1e9da','#d8ccb6',SERIF,false],
+  'high-contrast':['#000000','#ffffff','#ffd60a','#141414','#ffffff',SANS,true],
+  blossom:        ['#fff5f7','#3d2330','#be185d','#ffe4ec','#f9b8cc',SANS,false],
+  cinema:         ['#101014','#d9d4c7','#e0a458','#1a1a21','#33333f',SERIF,true],
+  minimal:        ['#fcfcfc','#222222','#222222','#f1f1f1','#e2e2e2',SERIF,false],
+};
+for (const [key, [bg, fg, link, panel, line, font, dark]] of Object.entries(PALETTES)) {
+  const label = key.split('-').map((w) => w[0].toUpperCase() + w.slice(1)).join(' ');
+  THEMES[key] = {
+    label, description: `${label} colour theme`, renderOn: 'server', doodle: '',
+    css: `body{margin:0;background:${bg};color:${fg};font:16px/1.7 ${font};color-scheme:${dark ? 'dark' : 'light'}}
+.container{max-width:820px;margin:0 auto;padding:40px 24px}
+a{color:${link}} h1,h2{border-bottom:1px solid ${line};padding-bottom:.3em;line-height:1.25}
+pre,code{background:${panel};border-radius:6px;font-family:${MONO};font-size:.92em}
+code{padding:.15em .35em} pre{padding:16px;border:1px solid ${line}} pre code{padding:0;font-size:1em}
+blockquote{margin:1em 0;padding:0 1em;border-left:4px solid ${line};opacity:.85}
+table{border-collapse:collapse} th,td{border:1px solid ${line};padding:6px 12px} th{background:${panel}}
+${dark ? HLJS_DARK : HLJS_LIGHT}${CONTAINER_BASE}${MATH_BASE}${MERMAID_BASE}${FOOTNOTE_BASE}`,
+  };
+}
+
 const DEFAULT_THEME = 'documentation';
 
 function getTheme(name) {

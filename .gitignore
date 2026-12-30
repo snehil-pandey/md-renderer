@@ -1,5 +1,24 @@
+# Dependencies
 node_modules/
+
+# Build output
+dist/
+coverage/
 *.tar.gz
+
+# Local environment
 .env
-.DS_Store
+.env.*
+!.env.example
+
+# Logs
 npm-debug.log*
+*.log
+
+# OS files
+.DS_Store
+
+# Deployment and browser-test output
+.vercel/
+playwright-report/
+test-results/

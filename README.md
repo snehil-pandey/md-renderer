@@ -92,7 +92,7 @@ Or use an **inline theme object** instead of a theme name (see [Defining a theme
 }
 ```
 
-Themes defined this way always render in the browser (client-side). That choice is not configurable — it's described in detail under [renderOn: server vs client](#renderon-server-vs-client).
+Themes defined this way render on the server, like built-in themes.
 
 Query parameters act as overrides when you use a config file. So you can share one config across multiple links while still pinning a different theme or title per-link:
 
@@ -114,7 +114,7 @@ I use markdown-it with the following extensions loaded:
 | Code blocks      | ` ```lang ``` ` with syntax highlighting (190+ languages via highlight.js) |
 | Mermaid diagrams | ` ```mermaid ``` ` — rendered as an SVG image via mermaid.ink              |
 | Inline math      | `$e = mc^2$`                                                               |
-| Display math     | `$$\int_0^1 x\,dx$$` (KaTeX, server-side, no browser JS)                   |
+| Display math     | `$$\int_0^1 x\,dx$$` (KaTeX to MathML, no browser JS)                   |
 | Emoji shortcodes | `:rocket:` `:tada:` (GitHub-compatible names)                              |
 | Footnotes        | `[^1]` and `[^1]: definition`                                              |
 | Subscript        | `H~2~O`                                                                    |
@@ -177,7 +177,7 @@ A theme is a plain JavaScript object with four fields. Open `services/themeEngin
 'my-theme': {
   label:       'My Theme',
   description: 'Short description for /health and docs.',
-  renderOn:    'server',   // or 'client' — see below
+  renderOn:    'server',
   doodle:      '',         // SVG string, or '' for no doodle
   css:         `
     /* Your complete CSS here. No @import, no external url() for fonts. */
@@ -261,20 +261,7 @@ Rules for doodles:
 
 ### renderOn: server vs client
 
-This is a codebase field — it lives in `services/themeEngine.js` on built-in theme definitions. **It is not something users can set in a JSON config.**
-
-`renderOn: "server"` means the server parses the Markdown and sends complete HTML. The browser renders a static page with no JavaScript required. All six built-in themes work this way.
-
-`renderOn: "client"` means the server fetches and caches the raw Markdown, then sends an HTML shell with it embedded as a JSON string. The browser loads markdown-it, DOMPurify, and highlight.js from jsDelivr CDN and parses it there. The server's CPU handles only the HTTP layer and cache lookup.
-
-**All JSON-defined (user) themes always use `renderOn: "client"`.**
-
-The reason is simple: the server hasn't reviewed user CSS. It might be heavy. It might expect browser APIs to run alongside it. Parsing and rendering server-side on untrusted inputs is a CPU risk we don't want to take. The client-side path already caches the raw Markdown and offloads all parsing to the browser, so the server stays fast regardless of how complex the user theme is.
-
-When you add a new built-in theme to `themeEngine.js`, you choose:
-
-- `renderOn: "server"` — for lightweight, dependency-free themes where server-side rendering is clearly safe and beneficial.
-- `renderOn: "client"` — for themes that need JavaScript for interactive features (live search, collapsible TOC, animated elements). The server still caches the Markdown and handles fetch; the browser handles display.
+All themes, built-in and JSON-defined, render on the server, and pages contain no JavaScript. JSON theme CSS may not contain `<`, and doodle SVG is reduced to basic shapes and text.
 
 ### Defining a theme in JSON
 
@@ -298,7 +285,7 @@ If you don't want to edit `themeEngine.js` — for example, you're using the hos
 - `css` is required and must be at least 20 characters. The server rejects placeholder values.
 - `label` is optional — defaults to `"Custom Theme"`.
 - `doodle` is optional — set it to `""` if you don't want one. Must not contain `<script>` or `on*` attributes.
-- `renderOn` is **not a valid field here**. JSON themes always render client-side. If you include `renderOn` in your JSON, it is silently ignored.
+- `renderOn` is **not a valid field here**. If you include it, it is silently ignored.
 - CSS runs in the browser under the page's CSP. External scripts and `@font-face` are blocked. HTTPS `background-image` URLs are allowed.
 - Because rendering happens in the browser, the user needs JavaScript enabled to see the page content.
 
@@ -336,9 +323,8 @@ md-renderer/
 │   │                   Runs sanitize-html after parsing.
 │   │
 │   ├── renderer.js     renderPage() for server mode.
-│   │                   renderClientPage() for client mode (embeds raw MD).
 │   │                   renderErrorPage() for all error responses.
-│   │                   Handles favicon, explicit titles, KaTeX CSS injection.
+│   │                   Handles favicon and explicit titles.
 │   │
 │   └── themeEngine.js  Six built-in themes. getTheme(name) with fallback.
 │                       Shared CSS mixin strings (CONTAINER_BASE, MATH_BASE…).
@@ -470,10 +456,10 @@ If you genuinely need zero-infrastructure hosting and can live with the cold-sta
 | `html: false` in markdown-it | Raw HTML in Markdown source is escaped, not injected.                                            |
 | sanitize-html pass           | Post-render tag and attribute allowlist.                                                         |
 | `on*` attribute stripping    | `onclick`, `onerror`, `onload`, etc. removed from all tags.                                      |
-| KaTeX style filtering        | Inline `style` on `<span>` limited to a small set of layout properties.                          |
+| Math output                  | KaTeX emits MathML, rendered natively by the browser.
 | `javascript:` blocking       | Href values with `javascript:` scheme are replaced with `#`.                                     |
 | CSP meta tag (server mode)   | `script-src 'none'` — no scripts can run on rendered pages.                                      |
-| CSP meta tag (client mode)   | `script-src https://cdn.jsdelivr.net 'unsafe-inline'` — only the CDN and the inline init script. |
+| No scripts                   | Pages ship no JavaScript and set `script-src 'none'`.
 | Doodle SVG validation        | `<script>` tags and `on*` attributes in inline doodles are rejected at config parse time.        |
 | 3-second timeout             | AbortController cuts off slow upstream servers before they can hold up the process.              |
 | 1 MB limit                   | Byte counter during streaming; connection cancelled immediately if exceeded.                     |

@@ -7,7 +7,7 @@
 const { validateMarkdownUrl, listAllowedHosts } = require('./utils/validator');
 const { fromQuery, fromJson }   = require('./utils/configParser');
 const { parseMarkdown }         = require('./services/parser');
-const { renderPage, renderClientPage, renderErrorPage } = require('./services/renderer');
+const { renderPage, renderErrorPage } = require('./services/renderer');
 const { getTheme, listThemes, getThemeMeta } = require('./services/themeEngine');
 const cache = require('./utils/cache');
 
@@ -76,16 +76,16 @@ console.log('\n=== CONFIG PARSER: fromJson ===');
   check('fromJson: title captured', config.title === 'Hello');
 }
 {
-  // renderOn is NOT a user-facing field — JSON themes are always client-side.
+  // renderOn is NOT a user-facing field — JSON themes render on the server.
   // We omit it from the JSON to show the normal usage. Even if someone passes
-  // renderOn in their JSON, configParser ignores it and still sets 'client'.
+  // renderOn in their JSON, configParser ignores it and still sets 'server'.
   const json = JSON.stringify({
     md: 'https://raw.githubusercontent.com/u/r/main/README.md',
     theme: { label: 'Night', css: 'body{background:#111;color:#eee}.container{max-width:800px;margin:0 auto}', doodle: '' }
   });
   const { config } = fromJson(json, {});
   check('fromJson: inline theme parsed', config.customTheme !== null);
-  check('fromJson: JSON theme always renderOn client', config.customTheme.renderOn === 'client');
+  check('fromJson: JSON theme always renderOn server', config.customTheme.renderOn === 'server');
   check('fromJson: inline theme label', config.customTheme.label === 'Night');
 
   // Verify renderOn is ignored even if user tries to set it
@@ -94,7 +94,7 @@ console.log('\n=== CONFIG PARSER: fromJson ===');
     theme: { renderOn: 'server', label: 'Attempt', css: 'body{color:red}.container{max-width:800px;margin:0 auto}', doodle: '' }
   });
   const { config: cWithRO } = fromJson(jsonWithRenderOn, {});
-  check('fromJson: user renderOn:server is ignored → still client', cWithRO.customTheme.renderOn === 'client');
+  check('fromJson: user renderOn:server is ignored', cWithRO.customTheme.renderOn === 'server');
 }
 {
   // query param overrides JSON field
@@ -140,7 +140,7 @@ check('table',             parseMarkdown('|A|B|\n|---|---|\n|1|2|').includes('<t
 check('hljs code block',   parseMarkdown('```js\nlet x=1;\n```').includes('hljs'));
 check('blockquote',        parseMarkdown('> Q').includes('<blockquote'));
 check('link noopener',     parseMarkdown('[x](https://github.com)').includes('noopener'));
-check('inline math katex', parseMarkdown('$e=mc^2$').includes('katex'));
+check('inline math katex', parseMarkdown('$e=mc^2$').includes('<math'));
 check('display math',      parseMarkdown('$$\nx\n$$').includes('math-display'));
 check('emoji shortcode',   parseMarkdown(':rocket:').length > 5);
 check('mermaid → img',     parseMarkdown('```mermaid\ngraph LR\nA-->B\n```').includes('mermaid.ink'));
@@ -153,40 +153,7 @@ check('XSS: script stripped',    !parseMarkdown('<script>alert(1)</script>').inc
 check('XSS: onerror not in attr',!/<[^>]+onerror/i.test(parseMarkdown('![x](x)')));
 check('XSS: js: href blocked',   !parseMarkdown('[x](javascript:alert(1))').includes('href="javascript'));
 
-// ─── 5. Sanitizer (inline styles) ─────────────────────────────────────────────
-console.log('\n=== SANITIZER: inline styles ===');
-const { sanitize } = require('./utils/sanitizer');
-
-// Test basic inline styles
-const styledHtml = sanitize('<p style="color: red; font-size: 16px;">Hello</p>');
-check('p with safe styles → data-user-style', styledHtml.includes('data-user-style') && !styledHtml.includes(' style='));
-check('data-user-style contains JSON', styledHtml.includes('&quot;color&quot;:&quot;red&quot;') && styledHtml.includes('&quot;fontSize&quot;:&quot;16px&quot;'));
-
-// Test headings with styles
-const headingHtml = sanitize('<h1 style="text-align: center; margin-bottom: 20px;">Title</h1>');
-check('h1 with styles → data-user-style', headingHtml.includes('data-user-style'));
-check('h1 styles converted to camelCase', headingHtml.includes('&quot;textAlign&quot;:&quot;center&quot;') && headingHtml.includes('&quot;marginBottom&quot;:&quot;20px&quot;'));
-
-// Test KaTeX spans keep style attribute
-const katexHtml = sanitize('<span style="height: 1em; vertical-align: -0.25em;">Math</span>');
-check('KaTeX span keeps style attribute', katexHtml.includes('style="') && katexHtml.includes('height:1em'));
-check('KaTeX span does not get data-user-style', !katexHtml.includes('data-user-style'));
-
-// Test unsafe styles are filtered
-const unsafeHtml = sanitize('<p style="color: red; javascript: alert(1);">Test</p>');
-check('unsafe styles filtered out', !unsafeHtml.includes('javascript') && unsafeHtml.includes('color'));
-
-// Test event handlers are stripped
-const eventHtml = sanitize('<p style="color: blue;" onclick="alert(1)">Safe</p>');
-check('onclick stripped', !eventHtml.includes('onclick'));
-check('safe style preserved', eventHtml.includes('data-user-style'));
-
-// Test complex elements
-const complexHtml = sanitize('<div style="background: #f0f0f0; padding: 10px;"><blockquote style="border-left: 3px solid blue;">Quote</blockquote></div>');
-check('div styles → data-user-style', complexHtml.includes('data-user-style'));
-check('blockquote styles → data-user-style', complexHtml.includes('<blockquote data-user-style'));
-
-// ─── 6. Renderer ──────────────────────────────────────────────────────────────
+// ─── 5. Renderer ─────────────────────────────────────────────────────────────
 console.log('\n=== RENDERER: server mode ===');
 const md = '# Test Page\n\nHello world.';
 const html = parseMarkdown(md);
@@ -196,13 +163,13 @@ const page = renderPage(html, { theme, markdownSource: md });
 check('DOCTYPE present',        page.startsWith('<!DOCTYPE'));
 check('charset UTF-8',          page.includes('charset="UTF-8"'));
 check('CSP meta tag',           page.includes('Content-Security-Policy'));
-check('script-src unsafe-inline', page.includes("script-src 'unsafe-inline'"));
+check('script-src none',        page.includes("script-src 'none'"));
 check('title from h1',          page.includes('<title>Test Page</title>'));
-check('container rendered-content', page.includes('class="container rendered-content"'));
+check('container div',          page.includes('class="container"'));
 check('theme CSS inlined',      page.includes('<style>') && page.includes('font-family'));
 check('doodle injected',        page.includes('class="doodle"'));
-check('KaTeX CSS inlined',      page.includes('katex'));
-check('has script tag',         page.includes('<script'));
+check('KaTeX CSS inlined',      !page.includes('<script'));
+check('no script tag',          !page.includes('<script'));
 
 // Explicit title override
 const withTitle = renderPage(html, { theme, title: 'Custom Title', markdownSource: md });
@@ -214,15 +181,6 @@ const withEmojiFav = renderPage(html, { theme, favicon: '🦊', markdownSource: 
 check('https favicon tag present', withHttpFav.includes('rel="icon"') && withHttpFav.includes('example.com'));
 check('emoji favicon → SVG data URI', withEmojiFav.includes('rel="icon"') && withEmojiFav.includes('data:image/svg'));
 
-// Test client-side style injection
-console.log('\n=== RENDERER: client-side style injection ===');
-const testStyledHtml = '<p data-user-style="{&quot;color&quot;:&quot;red&quot;}">Test</p>';
-const styledPage = renderPage(testStyledHtml, { theme, markdownSource: md });
-check('rendered-content class added', styledPage.includes('class="container rendered-content"'));
-check('client-side script included', styledPage.includes('injectClientStyles'));
-check('script runs on DOM ready', styledPage.includes('DOMContentLoaded'));
-check('CSP allows inline scripts', styledPage.includes("script-src 'unsafe-inline'"));
-
 // All 6 themes render complete documents
 console.log('\n=== RENDERER: all themes ===');
 for (const name of listThemes()) {
@@ -232,16 +190,6 @@ for (const name of listThemes()) {
 }
 
 // Client-side render mode
-console.log('\n=== RENDERER: client mode ===');
-const clientPage = renderClientPage('# Hello\nworld', { theme });
-check('client page DOCTYPE',           clientPage.startsWith('<!DOCTYPE'));
-check('client page embeds md-source',  clientPage.includes('md-source'));
-check('client page CSP allows CDN',    clientPage.includes('cdn.jsdelivr.net'));
-check('client page script-src CDN',    clientPage.includes("script-src https://cdn.jsdelivr.net"));
-check('client page inline script',     clientPage.includes('DOMContentLoaded'));
-check('client page no server parsing', !clientPage.includes('<h1'));  // not pre-parsed
-
-// Error pages
 console.log('\n=== RENDERER: error pages ===');
 for (const [code, frag] of [
   [400,'Bad Request'],[403,'Forbidden'],[404,'Not Found'],
@@ -268,33 +216,12 @@ for (const name of listThemes()) {
   check('[' + name + '] CSS > 500 chars',      t.css.length > 500);
 }
 check('unknown theme → documentation', getTheme('xyz').label === 'Documentation');
-check('listThemes() length 6', listThemes().length === 6);
+check('listThemes() length', listThemes().length === 17);
 const meta = getThemeMeta();
 check('getThemeMeta returns renderOn', meta.every(m => m.renderOn));
 check('documentation isDefault', meta.find(m => m.key === 'documentation').isDefault === true);
 
-// ─── 7. Client-side style injector ──────────────────────────────────────────
-console.log('\n=== CLIENT-SIDE STYLE INJECTOR ===');
-const { convertStyleToClientData, isSafeCssProperty } = require('./utils/clientStyleInjector');
-
-// Test style conversion
-const clientData = convertStyleToClientData('color: red; font-size: 16px; margin-top: 10px;');
-check('style → JSON data', clientData === '{"color":"red","fontSize":"16px","marginTop":"10px"}');
-
-const emptyData = convertStyleToClientData('');
-check('empty style → empty string', emptyData === '');
-
-const unsafeData = convertStyleToClientData('color: blue; javascript: alert(1);');
-check('unsafe style filtered', unsafeData === '{"color":"blue"}');
-
-// Test safe CSS properties
-check('safe prop: color', isSafeCssProperty('color'));
-check('safe prop: fontSize', isSafeCssProperty('fontSize'));
-check('safe prop: backgroundColor', isSafeCssProperty('backgroundColor'));
-check('unsafe prop: behavior', !isSafeCssProperty('behavior'));
-check('unsafe prop: binding', !isSafeCssProperty('binding'));
-
-// ─── 8. LRU cache ─────────────────────────────────────────────────────────────
+// ─── 7. LRU cache ─────────────────────────────────────────────────────────────
 console.log('\n=== LRU CACHE ===');
 cache.set('k1', 'alpha');
 cache.set('k2', 'x'.repeat(4096));
@@ -306,6 +233,26 @@ const st = cache.stats();
 check('stats entries >= 2',         st.entries >= 2);
 check('stats maxEntries 200',       st.maxEntries === 200);
 check('stats maxBytes 50MB',        st.maxBytes === 50 * 1024 * 1024);
+
+console.log('\n=== REGRESSIONS ===');
+{
+  const bad = fromJson(JSON.stringify({ theme: { css: 'body{color:red}</style><script>x()</script>' } }), {});
+  check('CSS cannot close <style>', !!bad.error);
+  const svg = fromJson(JSON.stringify({ theme: { css: 'body{color:red;margin:0}', doodle: '<svg viewBox="0 0 1 1"><a href="javascript:x()">x</a><circle r="1"/></svg>' } }), {});
+  const d = svg.config.customTheme.doodle;
+  check('doodle strips links', !/script|javascript|<a/i.test(d) && d.includes('<circle') && d.includes('viewBox'));
+  const base = new URL('https://raw.githubusercontent.com/u/r/main/README.md');
+  const out = parseMarkdown('[a](docs/a.md) ![i](img/x.png) [j](javascript:alert(1))', { baseUrl: base });
+  check('relative .md stays in renderer', out.includes('href="?md=https%3A%2F%2Fraw.githubusercontent.com%2Fu%2Fr%2Fmain%2Fdocs%2Fa.md"'));
+  check('relative image resolved', out.includes('https://raw.githubusercontent.com/u/r/main/img/x.png'));
+  check('no javascript: href', !out.includes('href="javascript'));
+  check('sqrt survives', parseMarkdown('$\\sqrt{x}$').includes('<msqrt>'));
+  const t0 = Date.now();
+  parseMarkdown('```\n' + 'foo(bar) { return 1; }\n'.repeat(8000) + '```\n');
+  check('large code block renders quickly', Date.now() - t0 < 2000);
+  check('array favicon does not crash', !!fromQuery({ favicon: ['a', 'b', 'c'] }).error);
+}
+
 
 // ─── Summary ──────────────────────────────────────────────────────────────────
 console.log('\n' + '═'.repeat(48));
